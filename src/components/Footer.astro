@@ -7,6 +7,15 @@ import { PROJECT_NAME, PROJECT_URL } from "../lib/project";
   <div class="mx-auto flex max-w-5xl flex-wrap justify-between gap-2 px-6 pt-6 pb-12 text-sm text-muted">
     <p class="font-semibold text-fg break-keep">{siteConfig.websiteTitle}</p>
     <p>
+      {siteConfig.credit && (
+        <>
+          Made by{" "}
+          <a href={siteConfig.credit.url} class="pen-link hover:text-fg">
+            {siteConfig.credit.name}
+          </a>
+          {" · "}
+        </>
+      )}
       Powered by{" "}
       <a href={PROJECT_URL} class="pen-link hover:text-fg">
         {PROJECT_NAME}

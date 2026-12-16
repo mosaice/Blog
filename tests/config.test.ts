@@ -29,6 +29,11 @@ describe("parseSiteConfig", () => {
     ["a miscased source", { ...issuesConfig, source: "Issues" }, /"source"/],
     ["a blank language", { ...issuesConfig, language: "" }, /"language"/],
     [
+      "a credit without a url",
+      { ...issuesConfig, credit: { name: "Lab" } },
+      /"credit"/,
+    ],
+    [
       "a language that is not a tag",
       { ...issuesConfig, language: "Korean" },
       /"language"/,
@@ -54,6 +59,12 @@ describe("parseSiteConfig", () => {
     ],
   ])("rejects %s", (_name, config, message) => {
     expect(() => parseSiteConfig(config)).toThrow(message);
+  });
+
+  it("keeps a credit and leaves it out otherwise", () => {
+    const credit = { name: "Lab", url: "https://example.com/" };
+    expect(parseSiteConfig({ ...issuesConfig, credit }).credit).toEqual(credit);
+    expect(parseSiteConfig(issuesConfig)).not.toHaveProperty("credit");
   });
 
   it("accepts a discussions config with a category", () => {

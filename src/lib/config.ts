@@ -9,6 +9,8 @@ export type SiteConfig = {
   // published, and in issues mode
   discussionCategories: string[];
   googleAnalyticsId: string;
+  // an optional "Made by <name>" line in the footer, for a site that credits who runs it; unset on a fresh template
+  credit?: { name: string; url: string };
   // BCP 47 tag for <html lang>, dates, the giscus interface and the web font's Hangul faces (ko); one with a region (ko-KR) also sets og:locale
   language: string;
 };
@@ -52,6 +54,7 @@ export const parseSiteConfig = (
     source,
     discussionCategory,
     googleAnalyticsId = "",
+    credit,
     language = "en",
   } = config;
 
@@ -82,6 +85,19 @@ export const parseSiteConfig = (
     throw new Error(`config.json: "googleAnalyticsId" must be a string`);
   }
   if (
+    credit !== undefined &&
+    !(
+      typeof credit === "object" &&
+      credit !== null &&
+      isNonEmptyString((credit as Record<string, unknown>).name) &&
+      isNonEmptyString((credit as Record<string, unknown>).url)
+    )
+  ) {
+    throw new Error(
+      `config.json: "credit" must be an object with a non-empty "name" and "url", got ${JSON.stringify(credit)}`,
+    );
+  }
+  if (
     typeof language !== "string" ||
     !LANGUAGE_TAG.test(language) ||
     !isLocale(language)
@@ -98,6 +114,7 @@ export const parseSiteConfig = (
     source,
     discussionCategories,
     googleAnalyticsId,
+    ...(credit && { credit: credit as { name: string; url: string } }),
     language,
   };
 };

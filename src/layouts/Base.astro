@@ -37,6 +37,9 @@ const {
   noindex = false,
 } = Astro.props;
 const { googleAnalyticsId, websiteTitle, language } = siteConfig;
+// a GA_ID repository variable (passed in by deploy.yml) stands in for an empty config value, so this
+// repo's own site is measured without its ID landing in the config.json that template copies start from
+const gaId: string = googleAnalyticsId || import.meta.env.GA_ID || "";
 const pageUrl = absoluteUrl(Astro.url.pathname, Astro.site);
 // a noindex page such as the 404 has no address worth sharing, so it gets no og:url and a card for the site instead
 const cardUrl = noindex
@@ -95,14 +98,15 @@ const ogLocale = ogLocaleFor(language);
         document.documentElement.classList.toggle("dark", theme === "dark");
       }
     </script>
-    {googleAnalyticsId && (
+    {/* Production builds only, so `npm run dev` never sends page views */}
+    {import.meta.env.PROD && gaId && (
       <>
         <script
           is:inline
           async
-          src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(googleAnalyticsId)}`}
+          src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}`}
         ></script>
-        <script is:inline define:vars={{ googleAnalyticsId }}>
+        <script is:inline define:vars={{ gaId }}>
           {
             // Astro compiles define:vars scripts into an IIFE (dev and build), so a bare function
             // declaration here stays local; assign it to window explicitly so
@@ -113,7 +117,12 @@ const ogLocale = ogLocaleFor(language);
             }
             window.gtag = gtag;
             gtag("js", new Date());
-            gtag("config", googleAnalyticsId);
+            // a browser where localStorage ga_internal is "1" is tagged, so a GA internal-traffic filter can drop it
+            var internal = false;
+            try {
+              internal = localStorage.getItem("ga_internal") === "1";
+            } catch (e) {}
+            gtag("config", gaId, internal ? { traffic_type: "internal" } : {});
           }
         </script>
       </>
