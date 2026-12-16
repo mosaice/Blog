@@ -79,6 +79,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SITE_URL: ${{ steps.pages.outputs.base_url }}
           GA_ID: ${{ vars.GA_ID }}
+          CREDIT_NAME: ${{ vars.CREDIT_NAME }}
+          CREDIT_URL: ${{ vars.CREDIT_URL }}
 
       - uses: actions/upload-pages-artifact@v5
         with:
