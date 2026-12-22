@@ -18,18 +18,17 @@ const mirror = {
   comments: {},
 }
 const TPL = new Template(mirror)
-const { perpage, pin } = window.config
-const pinnedNumbers = (pin || '').split(',').map(n => Number(n.trim())).filter(Boolean)
+const { perpage } = window.config
 const scroller = new Scroller()
 
 async function prependPinned(edges, type, cursor) {
-  if (!pinnedNumbers.length || type !== 'after' || cursor) {
+  if (type !== 'after' || cursor) {
     return edges
   }
 
-  const data = await API.pinned(pinnedNumbers)
-  const pinned = pinnedNumbers
-    .map(number => data.repository[`p${number}`])
+  const data = await API.pinned()
+  const pinned = data.repository.pinnedIssues.edges
+    .map(({ node }) => node.issue)
     .filter(Boolean)
   const pinnedSet = new Set(pinned.map(item => item.number))
 
