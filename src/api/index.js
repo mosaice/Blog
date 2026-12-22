@@ -18,6 +18,9 @@ export default {
   issues(...args) {
     return issues.get(...args)
   },
+  pinned(...args) {
+    return issues.pinned(...args)
+  },
   user(...args) {
     return user.get(...args)
   },

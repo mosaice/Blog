@@ -62,6 +62,33 @@ class Issues extends Fetcher {
   get(...args) {
     return this.fetch(this.query(...args))
   }
+
+  pinned(numbers) {
+    const fields = numbers.map(number => `p${number}: issue(number: ${number}) {
+      number
+      title
+      createdAt
+      author {
+        avatarUrl
+        login
+        url
+      }
+      labels(first: ${this.labelsNum}) {
+        edges {
+          node {
+            color
+            name
+          }
+        }
+      }
+    }`).join('\n')
+
+    return this.fetch(`{
+      repository(owner: "${this.user}", name: "${this.repository}") {
+        ${fields}
+      }
+    }`)
+  }
 }
 
 export default Issues

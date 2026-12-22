@@ -18,8 +18,25 @@ const mirror = {
   comments: {},
 }
 const TPL = new Template(mirror)
-const { perpage } = window.config
+const { perpage, pin } = window.config
+const pinnedNumbers = (pin || '').split(',').map(n => Number(n.trim())).filter(Boolean)
 const scroller = new Scroller()
+
+async function prependPinned(edges, type, cursor) {
+  if (!pinnedNumbers.length || type !== 'after' || cursor) {
+    return edges
+  }
+
+  const data = await API.pinned(pinnedNumbers)
+  const pinned = pinnedNumbers
+    .map(number => data.repository[`p${number}`])
+    .filter(Boolean)
+  const pinnedSet = new Set(pinned.map(item => item.number))
+
+  return pinned
+    .map(node => ({ node }))
+    .concat(edges.filter(({ node }) => !pinnedSet.has(node.number)))
+}
 
 async function onPosts(type, params) {
   if (mirror.user) {
@@ -68,7 +85,7 @@ mirror.getPosts = async function getPosts(type, { cursor, e }) {
     posts = {
       pageInfo,
       totalCount,
-      edges,
+      edges: await prependPinned(edges, type, cursor),
     }
 
     if (perpage > 1) {

@@ -8,7 +8,7 @@ if (NODE_ENV === 'docs') {
 
 module.exports = {
   npm: {
-    registry: 'https://registry.npm.taobao.org',
+    registry: 'https://registry.npmjs.org',
   },
   mode: NODE_ENV ? 'production' : 'development',
   esModules: false,
