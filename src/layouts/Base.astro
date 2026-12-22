@@ -1,0 +1,173 @@
+---
+import "../styles/global.css";
+// fonts-hangul.css or fonts-latin.css, picked by the site's language in astro.config.ts
+import "repozine:fonts";
+import Footer from "../components/Footer.astro";
+import Navbar from "../components/Navbar.astro";
+import { siteConfig } from "../lib/config";
+import { DATE_FORMATS } from "../lib/datetime";
+import { withBase } from "../lib/links";
+import {
+  absoluteUrl,
+  ogImageFor,
+  ogLocaleFor,
+  siteDescription,
+  siteUrl,
+} from "../lib/seo";
+import { getSite } from "../lib/site";
+
+interface Props {
+  title: string;
+  // link previews already show og:site_name, so a page can drop the site name that title ends with
+  ogTitle?: string;
+  // pages without their own summary are described by the site
+  description?: string;
+  image?: string;
+  type?: "website" | "article";
+  // for pages that shouldn't appear in search results, such as search results themselves
+  noindex?: boolean;
+}
+
+const {
+  title,
+  ogTitle = title,
+  description = siteDescription(await getSite()) ?? undefined,
+  image,
+  type = "website",
+  noindex = false,
+} = Astro.props;
+const { googleAnalyticsId, websiteTitle, language } = siteConfig;
+// a GA_ID repository variable (passed in by deploy.yml) stands in for an empty config value, so this
+// repo's own site is measured without its ID landing in the config.json that template copies start from
+const gaId: string = googleAnalyticsId || import.meta.env.GA_ID || "";
+const pageUrl = absoluteUrl(Astro.url.pathname, Astro.site);
+// a noindex page such as the 404 has no address worth sharing, so it gets no og:url and a card for the site instead
+const cardUrl = noindex
+  ? siteUrl(import.meta.env.BASE_URL, "/", Astro.site)
+  : pageUrl;
+const ogLocale = ogLocaleFor(language);
+---
+
+<!doctype html>
+<html lang={language}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    {description && <meta name="description" content={description} />}
+    {noindex ? (
+      <meta name="robots" content="noindex" />
+    ) : (
+      <link rel="canonical" href={pageUrl} />
+    )}
+    <meta property="og:type" content={type} />
+    <meta property="og:site_name" content={websiteTitle} />
+    <meta property="og:title" content={ogTitle} />
+    {description && <meta property="og:description" content={description} />}
+    {!noindex && <meta property="og:url" content={pageUrl} />}
+    <meta property="og:image" content={image ?? ogImageFor(cardUrl)} />
+    {ogLocale && <meta property="og:locale" content={ogLocale} />}
+    <meta name="twitter:card" content="summary_large_image" />
+    <link
+      rel="alternate"
+      type="application/rss+xml"
+      title={websiteTitle}
+      href={withBase(import.meta.env.BASE_URL, "/rss.xml")}
+    />
+    <slot name="head" />
+    <link
+      rel="icon"
+      type="image/png"
+      href={withBase(import.meta.env.BASE_URL, "/favicon.png")}
+    />
+    <script is:inline>
+      // runs before the stylesheet loads, so the page never paints the wrong theme first;
+      // localStorage can throw (e.g. Safari's "Block all cookies"), and a stored value could be anything, so guard both;
+      // the block scopes these names, since inline scripts otherwise share one global scope and a later one could redeclare them
+      {
+        let stored;
+        try {
+          stored = localStorage.theme;
+        } catch {}
+        const theme =
+          stored === "dark" || stored === "light"
+            ? stored
+            : matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light";
+        document.documentElement.classList.toggle("dark", theme === "dark");
+      }
+    </script>
+    <script is:inline define:vars={{ baseUrl: import.meta.env.BASE_URL }}>
+      {
+        const match = /^#\/posts\/(\d+)\/?$/.exec(location.hash);
+        if (match) {
+          location.replace(
+            baseUrl.replace(/\/$/, "") + "/posts/" + match[1] + "/",
+          );
+        }
+      }
+    </script>
+    {/* Production builds only, so `npm run dev` never sends page views */}
+    {import.meta.env.PROD && gaId && (
+      <>
+        <script
+          is:inline
+          async
+          src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}`}
+        ></script>
+        <script is:inline define:vars={{ gaId }}>
+          {
+            // Astro compiles define:vars scripts into an IIFE (dev and build), so a bare function
+            // declaration here stays local; assign it to window explicitly so
+            // gtag.js (and any future inline script) can still call window.gtag
+            window.dataLayer = window.dataLayer || [];
+            function gtag() {
+              dataLayer.push(arguments);
+            }
+            window.gtag = gtag;
+            gtag("js", new Date());
+            // a browser where localStorage ga_internal is "1" is tagged, so a GA internal-traffic filter can drop it
+            var internal = false;
+            try {
+              internal = localStorage.getItem("ga_internal") === "1";
+            } catch (e) {}
+            gtag("config", gaId, internal ? { traffic_type: "internal" } : {});
+          }
+        </script>
+      </>
+    )}
+  </head>
+  <body class="flex min-h-screen flex-col bg-page text-fg">
+    {/* for keyboard users, past the navbar's links and search; hidden until focused. main takes the focus itself, as
+    Firefox would otherwise start from its first text, and skip a post page's first link */}
+    <a
+      href="#main"
+      class="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-10 focus:rounded-md focus:border focus:border-fg focus:bg-page focus:px-3 focus:py-2 focus:text-sm"
+    >
+      Skip to content
+    </a>
+    <Navbar />
+    <main
+      id="main"
+      tabindex="-1"
+      class="mx-auto w-full max-w-5xl flex-1 px-6 pt-8 pb-16 outline-none"
+    >
+      <slot />
+    </main>
+    <Footer />
+    <script
+      is:inline
+      define:vars={{ dateLocale: language, dateFormats: DATE_FORMATS }}
+    >
+      // dates are built in UTC; re-render them in the reader's own time zone once the page is parsed,
+      // keeping the format each element names in data-local-date (long when it names none)
+      for (const time of document.querySelectorAll("time[data-local-date]")) {
+        time.textContent = new Date(time.dateTime).toLocaleDateString(
+          dateLocale,
+          dateFormats[time.dataset.localDate] ?? dateFormats.long,
+        );
+      }
+    </script>
+  </body>
+</html>

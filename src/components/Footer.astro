@@ -1,0 +1,34 @@
+---
+import { siteConfig } from "../lib/config";
+import { PROJECT_NAME, PROJECT_URL } from "../lib/project";
+
+// CREDIT_NAME and CREDIT_URL Actions variables (passed in by deploy.yml) stand in for an unset "credit", so this
+// repo's own site carries one without it landing in the config.json that template copies start from
+const { CREDIT_NAME, CREDIT_URL } = import.meta.env;
+const credit =
+  siteConfig.credit ??
+  (CREDIT_NAME && CREDIT_URL
+    ? { name: CREDIT_NAME, url: CREDIT_URL }
+    : undefined);
+---
+
+<footer class="border-t border-rule">
+  <div class="mx-auto flex max-w-5xl flex-wrap justify-between gap-2 px-6 pt-6 pb-12 text-sm text-muted">
+    <p class="font-semibold text-fg break-keep">{siteConfig.websiteTitle}</p>
+    <p>
+      {credit && (
+        <>
+          Made by{" "}
+          <a href={credit.url} class="pen-link hover:text-fg">
+            {credit.name}
+          </a>
+          {" · "}
+        </>
+      )}
+      Powered by{" "}
+      <a href={PROJECT_URL} class="pen-link hover:text-fg">
+        {PROJECT_NAME}
+      </a>
+    </p>
+  </div>
+</footer>

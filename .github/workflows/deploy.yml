@@ -1,0 +1,100 @@
+name: Deploy to GitHub Pages
+
+on:
+  # main is this repo's default branch; repozine lets downstream repos push
+  # template updates straight to their tracked branch and have it deploy.
+  push:
+    branches: [main, repozine]
+  issues:
+    types: [opened, edited, deleted, closed, reopened, labeled, unlabeled, transferred, pinned, unpinned]
+  # comment counts are rendered at build time, so new/removed comments must
+  # trigger a rebuild; pull-request comments are filtered out in the job below
+  issue_comment:
+    types: [created, deleted]
+  discussion:
+    types: [created, edited, deleted, transferred, category_changed, labeled, unlabeled, pinned, unpinned]
+  discussion_comment:
+    types: [created, deleted]
+  # a renamed label moves its tag page, and a recolored or deleted one changes every post it's on
+  label:
+    types: [edited, deleted]
+  workflow_dispatch:
+  # issue and discussion events only run workflows from the default branch, so a repo that keeps Repozine on its
+  # repozine branch calls this file there from a short workflow on its default branch (see the README)
+  workflow_call:
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # only the repo owner's issues/discussions render as posts, so events on
+    # anyone else's issue or discussion (including PR comments) are a no-op;
+    # editing or deleting a label already takes write access
+    if: >-
+      contains(fromJSON('["push","workflow_dispatch","label"]'), github.event_name) ||
+      (contains(fromJSON('["issues","issue_comment"]'), github.event_name) &&
+      !github.event.issue.pull_request &&
+      github.event.issue.user.login == github.repository_owner) ||
+      (contains(fromJSON('["discussion","discussion_comment"]'), github.event_name) &&
+      github.event.discussion.user.login == github.repository_owner)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+      discussions: read
+      # actions/configure-pages reads the Pages site's URL
+      pages: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # empty REPOZINE_REF checks out the triggering ref; downstream repos
+          # set it to "repozine" to build from their tracked branch
+          ref: ${{ vars.REPOZINE_REF }}
+          # nothing below pushes, and npm ci runs dependencies' install scripts, so don't leave the token in .git/config
+          persist-credentials: false
+
+      # vitest and jsdom need Node 22.22.2+, 24.15+ or 26+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install Dependencies
+        run: npm ci
+      - name: Test
+        run: npm test
+      # type-checks the site before it deploys; it syncs the content collections first, so it fetches the posts too
+      - name: Check
+        run: npm run check
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # the site's real address, custom domain included: its origin for absolute URLs and its path as the base
+      - id: pages
+        uses: actions/configure-pages@v6
+      - name: Build
+        run: npm run build
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+          GA_ID: ${{ vars.GA_ID }}
+          CREDIT_NAME: ${{ vars.CREDIT_NAME }}
+          CREDIT_URL: ${{ vars.CREDIT_URL }}
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
