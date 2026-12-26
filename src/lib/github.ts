@@ -78,13 +78,22 @@ export const githubGraphql = async <T>(
 
 export type Label = { name: string; color: string };
 
+export type CommentNode = {
+  id: string;
+  body: string | null;
+  createdAt: string;
+  lastEditedAt: string | null;
+  url: string;
+  // null when the author's account was deleted
+  author: { login: string; avatarUrl: string; url: string } | null;
+};
+
 // Issue and Discussion share these fields, but their open state differs: Issue has state, Discussion has closed and category
 const POST_FIELDS = `
   __typename number title body createdAt lastEditedAt url
   author { login }
   repository { nameWithOwner }
   labels(first: 100) { nodes { name color } }
-  comments { totalCount }
 `;
 
 // untrusted until isTrustedPost passes: repository listings include posts by anyone
@@ -101,7 +110,7 @@ export type PostNode = {
   author: { login: string } | null;
   repository: { nameWithOwner: string };
   labels: { nodes: Label[] };
-  comments: { totalCount: number };
+  comments: { totalCount: number; nodes?: CommentNode[] };
   state?: string;
   closed?: boolean;
   category?: DiscussionCategory;
@@ -156,7 +165,21 @@ export const fetchIssues = (owner: string, repo: string): Promise<PostNode[]> =>
         nameWithOwner
         posts: issues(states: OPEN, filterBy: { createdBy: $owner }, first: 100, after: $cursor) {
           pageInfo { hasNextPage endCursor }
-          nodes { ${POST_FIELDS} state }
+          nodes {
+            ${POST_FIELDS}
+            comments(first: 100) {
+              totalCount
+              nodes {
+                id
+                body
+                createdAt
+                lastEditedAt
+                url
+                author { login avatarUrl url }
+              }
+            }
+            state
+          }
         }
       }
     }`,
@@ -226,7 +249,7 @@ export const fetchDiscussions = (
         nameWithOwner
         posts: discussions(categoryId: $categoryId, states: OPEN, orderBy: { field: CREATED_AT, direction: ASC }, first: 100, after: $cursor) {
           pageInfo { hasNextPage endCursor }
-          nodes { ${POST_FIELDS} closed category { id name slug } }
+          nodes { ${POST_FIELDS} comments { totalCount } closed category { id name slug } }
         }
       }
     }`,

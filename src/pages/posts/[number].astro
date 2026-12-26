@@ -177,7 +177,12 @@ const image = shareableImage(data.thumbnail);
         </nav>
       )}
       <div class="mt-14 border-t border-rule pt-6">
-        <Comments number={data.number} category={data.category} />
+        <Comments
+          number={data.number}
+          url={data.url}
+          commentCount={data.commentCount}
+          category={data.category}
+        />
       </div>
     </div>
   </div>

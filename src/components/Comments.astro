@@ -1,61 +1,54 @@
 ---
+import { getCollection, render } from "astro:content";
 import { siteConfig } from "../lib/config";
+import { formatDate } from "../lib/datetime";
 import { giscusLangFor } from "../lib/giscus";
 import { getSite } from "../lib/site";
 
 interface Props {
   number: number;
+  url: string;
+  commentCount: number;
   // the discussion's category in discussions mode
   category: { id: string; name: string } | null;
 }
 
-const { number, category } = Astro.props;
-const { repoOwner, repoName, source, language, giscus } = siteConfig;
+const { number, url, commentCount, category } = Astro.props;
+const { repoOwner, repoName, source, language } = siteConfig;
 const repo = `${repoOwner}/${repoName}`;
+const newCommentUrl = `${url}#new_comment_field`;
 
-// what the script below needs to load a widget and set its theme: utterances in issues mode, giscus in discussions mode
 interface Widget {
   src: string;
   origin: string;
-  // the script element attribute a widget reads its theme from, and its names for the site's two themes
   themeAttribute: string;
   light: string;
   dark: string;
   attributes: Record<string, string>;
 }
 
-let widget: Widget;
-if (source === "issues" && giscus === undefined) {
-  widget = {
-    src: "https://utteranc.es/client.js",
-    origin: "https://utteranc.es",
-    themeAttribute: "theme",
-    light: "github-light",
-    dark: "github-dark",
-    attributes: { repo, "issue-number": String(number) },
-  };
-} else if (source === "issues" && giscus !== undefined) {
-  widget = {
-    src: "https://giscus.app/client.js",
-    origin: "https://giscus.app",
-    themeAttribute: "data-theme",
-    light: "light",
-    dark: "dark",
-    attributes: {
-      "data-repo": repo,
-      "data-repo-id": giscus.repoId,
-      "data-category": giscus.category,
-      "data-category-id": giscus.categoryId,
-      "data-mapping": "specific",
-      "data-term": `posts/${number}`,
-      "data-strict": "1",
-      "data-reactions-enabled": "1",
-      "data-emit-metadata": "0",
-      "data-input-position": "bottom",
-      "data-lang": giscusLangFor(language),
-    },
-  };
-} else {
+const renderedComments =
+  source === "issues"
+    ? await Promise.all(
+        (
+          await getCollection(
+            "comments",
+            ({ data }) => data.postNumber === number,
+          )
+        )
+          .sort(
+            (a, b) =>
+              Date.parse(a.data.createdAt) - Date.parse(b.data.createdAt),
+          )
+          .map(async (entry) => ({
+            entry,
+            Content: (await render(entry)).Content,
+          })),
+      )
+    : [];
+
+let widget: Widget | null = null;
+if (source === "discussions") {
   const { repoId } = await getSite();
   // the loaders fill both only in discussions mode; null here means a loader is broken
   if (repoId === null || category === null) {
@@ -86,77 +79,167 @@ if (source === "issues" && giscus === undefined) {
 }
 ---
 
-<script is:inline define:vars={{ widget }}>
-  // Both widgets are cross-origin iframes. They read their theme from their script element when they start, and take a
-  // message to change it later. The reader may have toggled the site away from the OS color scheme, so the widget starts
-  // with the site's theme, and each toggle sends the message.
-  const root = document.documentElement;
-  const siteTheme = () =>
-    root.classList.contains("dark") ? widget.dark : widget.light;
-  const message = (theme) =>
-    widget.origin === "https://giscus.app"
-      ? { giscus: { setConfig: { theme } } }
-      : { type: "set-theme", theme };
+{source === "issues" ? (
+  <section aria-label="Comments">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h2 class="text-lg font-semibold tracking-tight">
+        Comments
+        <span class="ml-1.5 text-sm font-normal text-muted tabular-nums">
+          {commentCount}
+        </span>
+      </h2>
+      <a
+        href={newCommentUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="inline-flex items-center gap-1.5 rounded-md border border-rule bg-surface px-3 py-1.5 text-sm font-medium text-fg transition-colors hover:border-muted"
+      >
+        Comment on GitHub
+      </a>
+    </div>
+    {renderedComments.length > 0 ? (
+      <ol class="mt-6 space-y-6">
+        {renderedComments.map(({ entry, Content }) => {
+          const { author, createdAt, url: commentUrl } = entry.data;
+          const isOwner =
+            author !== null &&
+            author.login.toLowerCase() === repoOwner.toLowerCase();
+          return (
+            <li>
+              <article class="rounded-lg border border-rule bg-surface/40 p-4 sm:p-5">
+                <header class="flex flex-wrap items-center gap-2 text-sm text-muted">
+                  {author ? (
+                    <a
+                      href={author.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="inline-flex items-center gap-2 font-medium text-fg hover:underline"
+                    >
+                      <img
+                        src={author.avatarUrl}
+                        alt=""
+                        width="24"
+                        height="24"
+                        loading="lazy"
+                        class="h-6 w-6 rounded-full border border-rule"
+                      />
+                      <span>{author.login}</span>
+                    </a>
+                  ) : (
+                    <span class="font-medium text-faint">ghost</span>
+                  )}
+                  {isOwner && (
+                    <span class="rounded border border-rule px-1.5 py-0.5 text-xs text-muted">
+                      Author
+                    </span>
+                  )}
+                  <span aria-hidden="true">·</span>
+                  <a
+                    href={commentUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="hover:text-fg hover:underline"
+                  >
+                    <time datetime={createdAt} data-local-date="long">
+                      {formatDate(createdAt, "long", language)}
+                    </time>
+                  </a>
+                </header>
+                <div class="prose prose-sm mt-3 max-w-none break-keep break-words prose-code:before:content-none prose-code:after:content-none">
+                  <Content />
+                </div>
+              </article>
+            </li>
+          );
+        })}
+      </ol>
+    ) : (
+      <p class="mt-4 text-sm text-muted">
+        No comments yet. Reply directly on GitHub Issue #{number}.
+      </p>
+    )}
+    {commentCount > renderedComments.length && (
+      <p class="mt-6 text-sm text-muted">
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="pen-link"
+        >
+          View all {commentCount} comments on GitHub
+        </a>
+      </p>
+    )}
+  </section>
+) : (
+  widget && <script is:inline define:vars={{ widget }}>
+    // The giscus widget is a cross-origin iframe. It reads its theme from its script element when it starts, and
+    // takes a message to change it later. The reader may have toggled the site away from the OS color scheme, so the
+    // widget starts with the site's theme, and each toggle sends the message.
+    const root = document.documentElement;
+    const siteTheme = () =>
+      root.classList.contains("dark") ? widget.dark : widget.light;
+    const message = (theme) => ({ giscus: { setConfig: { theme } } });
 
-  // created here rather than written in the page: a cached widget script can run before an inline script after it is
-  // parsed, and would read its theme attribute before that script set it
-  const startTheme = siteTheme();
-  const script = document.createElement("script");
-  script.src = widget.src;
-  script.async = true;
-  script.crossOrigin = "anonymous";
-  for (const [name, value] of Object.entries(widget.attributes)) {
-    script.setAttribute(name, value);
-  }
-  script.setAttribute(widget.themeAttribute, startTheme);
-  document.currentScript.after(script);
-
-  let frame = null;
-  // the theme the frame was last given, or null when that isn't known
-  let shown = startTheme;
-  // Each time the frame loads, its theme isn't known: giscus reloads it on signing out with the theme it started with,
-  // and Safari going Back without its page cache restores the frame's older address. So the theme is sent then, which
-  // giscus takes; utterances only listens once its own first message has been sent, so it's sent again at that message
-  let unconfirmed = false;
-  const send = () => {
-    shown = siteTheme();
-    frame.postMessage(message(shown), widget.origin);
-  };
-  const sync = () => {
-    if (frame !== null && shown !== siteTheme()) {
-      send();
+    // created here rather than written in the page: a cached widget script can run before an inline script after it
+    // is parsed, and would read its theme attribute before that script set it
+    const startTheme = siteTheme();
+    const script = document.createElement("script");
+    script.src = widget.src;
+    script.async = true;
+    script.crossOrigin = "anonymous";
+    for (const [name, value] of Object.entries(widget.attributes)) {
+      script.setAttribute(name, value);
     }
-  };
-  // a load event doesn't reach window, so this listens on document
-  document.addEventListener(
-    "load",
-    (event) => {
-      if (
-        event.target instanceof HTMLIFrameElement &&
-        event.target.src.startsWith(`${widget.origin}/`)
-      ) {
-        frame = event.target.contentWindow;
-        shown = null;
-        unconfirmed = true;
+    script.setAttribute(widget.themeAttribute, startTheme);
+    document.currentScript.after(script);
+
+    let frame = null;
+    // the theme the frame was last given, or null when that isn't known
+    let shown = startTheme;
+    // Each time the frame loads, its theme isn't known: giscus reloads it on signing out with the theme it started
+    // with, and Safari going Back without its page cache restores the frame's older address.
+    let unconfirmed = false;
+    const send = () => {
+      shown = siteTheme();
+      frame.postMessage(message(shown), widget.origin);
+    };
+    const sync = () => {
+      if (frame !== null && shown !== siteTheme()) {
+        send();
+      }
+    };
+    // a load event doesn't reach window, so this listens on document
+    document.addEventListener(
+      "load",
+      (event) => {
+        if (
+          event.target instanceof HTMLIFrameElement &&
+          event.target.src.startsWith(`${widget.origin}/`)
+        ) {
+          frame = event.target.contentWindow;
+          shown = null;
+          unconfirmed = true;
+          sync();
+        }
+      },
+      true,
+    );
+    addEventListener("message", (event) => {
+      if (event.origin !== widget.origin) {
+        return;
+      }
+      frame = event.source;
+      if (unconfirmed) {
+        unconfirmed = false;
+        send();
+      } else {
         sync();
       }
-    },
-    true,
-  );
-  addEventListener("message", (event) => {
-    if (event.origin !== widget.origin) {
-      return;
-    }
-    frame = event.source;
-    if (unconfirmed) {
-      unconfirmed = false;
-      send();
-    } else {
-      sync();
-    }
-  });
-  new MutationObserver(sync).observe(root, {
-    attributes: true,
-    attributeFilter: ["class"],
-  });
-</script>
+    });
+    new MutationObserver(sync).observe(root, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+  </script>
+)}

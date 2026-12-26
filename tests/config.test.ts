@@ -34,27 +34,6 @@ describe("parseSiteConfig", () => {
       /"credit"/,
     ],
     [
-      "a giscus config that is not an object",
-      { ...issuesConfig, giscus: null },
-      /"giscus"/,
-    ],
-    [
-      "a giscus config missing categoryId",
-      {
-        ...issuesConfig,
-        giscus: { repoId: "R_1", category: "Announcements" },
-      },
-      /"giscus"/,
-    ],
-    [
-      "a giscus config with a blank category",
-      {
-        ...issuesConfig,
-        giscus: { repoId: "R_1", category: " ", categoryId: "DIC_1" },
-      },
-      /"giscus"/,
-    ],
-    [
       "a language that is not a tag",
       { ...issuesConfig, language: "Korean" },
       /"language"/,
@@ -86,16 +65,6 @@ describe("parseSiteConfig", () => {
     const credit = { name: "Lab", url: "https://example.com/" };
     expect(parseSiteConfig({ ...issuesConfig, credit }).credit).toEqual(credit);
     expect(parseSiteConfig(issuesConfig)).not.toHaveProperty("credit");
-  });
-
-  it("keeps a valid giscus config in issues mode and leaves it out otherwise", () => {
-    const giscus = {
-      repoId: "MDEwOlJlcG9zaXRvcnkxMzMyMDg1MjM=",
-      category: "Announcements",
-      categoryId: "DIC_kwDOB_CZy84DOZrv",
-    };
-    expect(parseSiteConfig({ ...issuesConfig, giscus }).giscus).toEqual(giscus);
-    expect(parseSiteConfig(issuesConfig)).not.toHaveProperty("giscus");
   });
 
   it("accepts a discussions config with a category", () => {

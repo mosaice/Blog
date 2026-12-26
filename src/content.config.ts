@@ -30,9 +30,16 @@ const discussionCategories = () =>
     categoriesRequest = undefined;
   }));
 
+// posts and comments share one GraphQL listing in issues mode; dropped once settled so dev reloads stay fresh
+let issuesRequest: ReturnType<typeof fetchIssues> | undefined;
+const issues = () =>
+  (issuesRequest ??= fetchIssues(repoOwner, repoName).finally(() => {
+    issuesRequest = undefined;
+  }));
+
 const fetchPostNodes = async () => {
   if (source === "issues") {
-    return fetchIssues(repoOwner, repoName);
+    return issues();
   }
   // the categoryId argument takes one category, so each is listed on its own; with none configured, one listing
   // covers them all
@@ -138,6 +145,64 @@ const posts = defineCollection({
   }),
 });
 
+const comments = defineCollection({
+  loader: {
+    name: "github-comments",
+    load: async ({ store, logger, parseData }) => {
+      store.clear();
+      if (source !== "issues") {
+        return;
+      }
+      const nodes = await issues();
+      const trusted = nodes.filter((node) => isTrustedPost(node, siteConfig));
+      let count = 0;
+      for (const node of trusted) {
+        const postUrl = siteUrl(
+          import.meta.env.BASE_URL,
+          postPath(node.number),
+          import.meta.env.SITE ? new URL(import.meta.env.SITE) : undefined,
+        );
+        for (const comment of node.comments.nodes ?? []) {
+          const { html } = await renderMarkdown(comment.body ?? "", {
+            postUrl,
+          }).catch((error: unknown) => {
+            throw new Error(`rendering ${comment.url} failed`, {
+              cause: error,
+            });
+          });
+          const id = `${node.number}-${comment.id}`;
+          const data = await parseData({
+            id,
+            data: {
+              postNumber: node.number,
+              url: comment.url,
+              createdAt: comment.createdAt,
+              updatedAt: comment.lastEditedAt ?? comment.createdAt,
+              author: comment.author,
+            },
+          });
+          store.set({ id, data, rendered: { html } });
+          count += 1;
+        }
+      }
+      logger.info(`Loaded ${count} comments from ${repoOwner}/${repoName}`);
+    },
+  },
+  schema: z.object({
+    postNumber: z.number(),
+    url: z.string().url(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+    author: z
+      .object({
+        login: z.string(),
+        avatarUrl: z.string().url(),
+        url: z.string().url(),
+      })
+      .nullable(),
+  }),
+});
+
 const site = defineCollection({
   loader: async () => {
     const [profile, description, discussion] = await Promise.all([
@@ -170,4 +235,4 @@ const site = defineCollection({
   }),
 });
 
-export const collections = { posts, site };
+export const collections = { posts, comments, site };
