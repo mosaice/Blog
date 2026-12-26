@@ -1,19 +1,16 @@
 ---
-import { getCollection, render } from "astro:content";
 import { siteConfig } from "../lib/config";
-import { formatDate } from "../lib/datetime";
 import { giscusLangFor } from "../lib/giscus";
 import { getSite } from "../lib/site";
 
 interface Props {
   number: number;
   url: string;
-  commentCount: number;
   // the discussion's category in discussions mode
   category: { id: string; name: string } | null;
 }
 
-const { number, url, commentCount, category } = Astro.props;
+const { number, url, category } = Astro.props;
 const { repoOwner, repoName, source, language } = siteConfig;
 const repo = `${repoOwner}/${repoName}`;
 const newCommentUrl = `${url}#new_comment_field`;
@@ -26,26 +23,6 @@ interface Widget {
   dark: string;
   attributes: Record<string, string>;
 }
-
-const renderedComments =
-  source === "issues"
-    ? await Promise.all(
-        (
-          await getCollection(
-            "comments",
-            ({ data }) => data.postNumber === number,
-          )
-        )
-          .sort(
-            (a, b) =>
-              Date.parse(a.data.createdAt) - Date.parse(b.data.createdAt),
-          )
-          .map(async (entry) => ({
-            entry,
-            Content: (await render(entry)).Content,
-          })),
-      )
-    : [];
 
 let widget: Widget | null = null;
 if (source === "discussions") {
@@ -80,96 +57,201 @@ if (source === "discussions") {
 ---
 
 {source === "issues" ? (
-  <section aria-label="Comments">
+  <section
+    aria-label="Comments"
+    data-issue-comments
+    data-repo={repo}
+    data-owner={repoOwner}
+    data-number={String(number)}
+    data-url={url}
+    data-lang={language}
+  >
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h2 class="text-lg font-semibold tracking-tight">
         Comments
-        <span class="ml-1.5 text-sm font-normal text-muted tabular-nums">
-          {commentCount}
-        </span>
+        <span
+          data-comments-count
+          class="ml-1.5 text-sm font-normal text-muted tabular-nums"
+        />
       </h2>
-      <a
-        href={newCommentUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        class="inline-flex items-center gap-1.5 rounded-md border border-rule bg-surface px-3 py-1.5 text-sm font-medium text-fg transition-colors hover:border-muted"
-      >
-        Comment on GitHub
-      </a>
-    </div>
-    {renderedComments.length > 0 ? (
-      <ol class="mt-6 space-y-6">
-        {renderedComments.map(({ entry, Content }) => {
-          const { author, createdAt, url: commentUrl } = entry.data;
-          const isOwner =
-            author !== null &&
-            author.login.toLowerCase() === repoOwner.toLowerCase();
-          return (
-            <li>
-              <article class="rounded-lg border border-rule bg-surface/40 p-4 sm:p-5">
-                <header class="flex flex-wrap items-center gap-2 text-sm text-muted">
-                  {author ? (
-                    <a
-                      href={author.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="inline-flex items-center gap-2 font-medium text-fg hover:underline"
-                    >
-                      <img
-                        src={author.avatarUrl}
-                        alt=""
-                        width="24"
-                        height="24"
-                        loading="lazy"
-                        class="h-6 w-6 rounded-full border border-rule"
-                      />
-                      <span>{author.login}</span>
-                    </a>
-                  ) : (
-                    <span class="font-medium text-faint">ghost</span>
-                  )}
-                  {isOwner && (
-                    <span class="rounded border border-rule px-1.5 py-0.5 text-xs text-muted">
-                      Author
-                    </span>
-                  )}
-                  <span aria-hidden="true">·</span>
-                  <a
-                    href={commentUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="hover:text-fg hover:underline"
-                  >
-                    <time datetime={createdAt} data-local-date="long">
-                      {formatDate(createdAt, "long", language)}
-                    </time>
-                  </a>
-                </header>
-                <div class="prose prose-sm mt-3 max-w-none break-keep break-words prose-code:before:content-none prose-code:after:content-none">
-                  <Content />
-                </div>
-              </article>
-            </li>
-          );
-        })}
-      </ol>
-    ) : (
-      <p class="mt-4 text-sm text-muted">
-        No comments yet. Reply directly on GitHub Issue #{number}.
-      </p>
-    )}
-    {commentCount > renderedComments.length && (
-      <p class="mt-6 text-sm text-muted">
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          data-comments-load
+          class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-rule bg-page px-3 py-1.5 text-sm font-medium text-fg transition-colors hover:bg-surface disabled:cursor-wait disabled:opacity-60"
+        >
+          Load comments
+        </button>
         <a
-          href={url}
+          href={newCommentUrl}
           target="_blank"
           rel="noopener noreferrer"
-          class="pen-link"
+          class="inline-flex items-center gap-1.5 rounded-md border border-rule bg-surface px-3 py-1.5 text-sm font-medium text-fg transition-colors hover:border-muted"
         >
-          View all {commentCount} comments on GitHub
+          Comment on GitHub
         </a>
-      </p>
-    )}
+      </div>
+    </div>
+    <p data-comments-status aria-live="polite" class="mt-4 text-sm text-muted">
+      Click "Load comments" to view GitHub Issue #{number} discussion.
+    </p>
+    <ol data-comments-list class="mt-6 hidden space-y-6" />
+    <div data-comments-more-wrap class="mt-6 hidden">
+      <button
+        type="button"
+        data-comments-more
+        class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-rule bg-page px-3 py-1.5 text-sm font-medium text-fg transition-colors hover:bg-surface disabled:cursor-wait disabled:opacity-60"
+      >
+        Load more comments
+      </button>
+    </div>
+    <script>
+      import {
+        hasNextPage,
+        renderCommentItem,
+        type IssueComment,
+      } from "../lib/comment-dom";
+
+      const PER_PAGE = 30;
+
+      for (const section of document.querySelectorAll<HTMLElement>(
+        "[data-issue-comments]",
+      )) {
+        const repo = section.dataset.repo ?? "";
+        const repoOwner = section.dataset.owner ?? "";
+        const number = section.dataset.number ?? "";
+        const issueUrl = section.dataset.url ?? "";
+        const language = section.dataset.lang ?? "en";
+
+        const countEl = section.querySelector<HTMLElement>(
+          "[data-comments-count]",
+        );
+        const loadBtn = section.querySelector<HTMLButtonElement>(
+          "[data-comments-load]",
+        );
+        const statusEl = section.querySelector<HTMLElement>(
+          "[data-comments-status]",
+        );
+        const listEl = section.querySelector<HTMLOListElement>(
+          "[data-comments-list]",
+        );
+        const moreWrap = section.querySelector<HTMLElement>(
+          "[data-comments-more-wrap]",
+        );
+        const moreBtn = section.querySelector<HTMLButtonElement>(
+          "[data-comments-more]",
+        );
+
+        if (!loadBtn || !statusEl || !listEl || !moreWrap || !moreBtn) {
+          continue;
+        }
+
+        let nextPage = 1;
+        let loadedCount = 0;
+        let loading = false;
+
+        const showErrorWithLink = (message: string) => {
+          statusEl.textContent = message;
+          if (issueUrl) {
+            statusEl.appendChild(document.createTextNode(" "));
+            const link = document.createElement("a");
+            link.href = issueUrl;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.className = "pen-link";
+            link.textContent = `View Issue #${number} on GitHub`;
+            statusEl.appendChild(link);
+          }
+          statusEl.classList.remove("hidden");
+        };
+
+        const loadComments = async (isInitial: boolean) => {
+          if (loading) {
+            return;
+          }
+          loading = true;
+          const activeBtn = isInitial ? loadBtn : moreBtn;
+          activeBtn.disabled = true;
+          activeBtn.textContent = "Loading...";
+          if (isInitial) {
+            statusEl.textContent = "Loading comments from GitHub...";
+            statusEl.classList.remove("hidden");
+          }
+
+          try {
+            const endpoint = `https://api.github.com/repos/${repo}/issues/${number}/comments?per_page=${PER_PAGE}&page=${nextPage}`;
+            const response = await fetch(endpoint, {
+              headers: { Accept: "application/vnd.github.html+json" },
+            });
+            if (response.status === 403 || response.status === 429) {
+              activeBtn.disabled = false;
+              activeBtn.textContent = "Retry";
+              showErrorWithLink(
+                "GitHub API rate limit reached for this network.",
+              );
+              return;
+            }
+            if (!response.ok) {
+              activeBtn.disabled = false;
+              activeBtn.textContent = "Retry";
+              showErrorWithLink(
+                `Failed to load comments (HTTP ${response.status}).`,
+              );
+              return;
+            }
+
+            const comments = (await response.json()) as IssueComment[];
+            const hasMore = hasNextPage(response.headers.get("link"));
+            for (const comment of comments) {
+              listEl.appendChild(
+                renderCommentItem(comment, { repoOwner, language }, document),
+              );
+            }
+            loadedCount += comments.length;
+            nextPage += 1;
+
+            if (countEl) {
+              countEl.textContent = hasMore
+                ? `${loadedCount}+`
+                : String(loadedCount);
+            }
+            if (isInitial) {
+              loadBtn.classList.add("hidden");
+            }
+
+            if (loadedCount === 0) {
+              statusEl.textContent = `No comments yet. Reply directly on GitHub Issue #${number}.`;
+              statusEl.classList.remove("hidden");
+              listEl.classList.add("hidden");
+            } else {
+              statusEl.classList.add("hidden");
+              listEl.classList.remove("hidden");
+            }
+
+            if (hasMore) {
+              moreWrap.classList.remove("hidden");
+              moreBtn.disabled = false;
+              moreBtn.textContent = "Load more comments";
+            } else {
+              moreWrap.classList.add("hidden");
+            }
+          } catch {
+            activeBtn.disabled = false;
+            activeBtn.textContent = "Retry";
+            showErrorWithLink("Network error while loading comments.");
+          } finally {
+            loading = false;
+          }
+        };
+
+        loadBtn.addEventListener("click", () => {
+          void loadComments(true);
+        });
+        moreBtn.addEventListener("click", () => {
+          void loadComments(false);
+        });
+      }
+    </script>
   </section>
 ) : (
   widget && <script is:inline define:vars={{ widget }}>

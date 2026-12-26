@@ -216,39 +216,6 @@ describe("fetchIssues", () => {
 
     await expect(fetchIssues("zeikar", "repozine")).resolves.toHaveLength(1);
   });
-
-  it("queries issue comments and preserves returned comment nodes", async () => {
-    const comment = {
-      id: "IC_1",
-      body: "Great post!",
-      createdAt: "2026-01-01T00:00:00Z",
-      lastEditedAt: null,
-      url: "https://github.com/zeikar/repozine/issues/1#issuecomment-1",
-      author: {
-        login: "alice",
-        avatarUrl: "https://avatars.githubusercontent.com/u/1",
-        url: "https://github.com/alice",
-      },
-    };
-    fetchMock.mockResolvedValue(
-      issuesPage(
-        [
-          {
-            ...node(1),
-            comments: { totalCount: 1, nodes: [comment] },
-          },
-        ],
-        null,
-      ),
-    );
-
-    const nodes = await fetchIssues("zeikar", "repozine");
-    const query = JSON.parse(String(initOf(0)?.body)).query as string;
-
-    expect(query).toContain("comments(first: 100)");
-    expect(query).toContain("author { login avatarUrl url }");
-    expect(nodes[0].comments).toEqual({ totalCount: 1, nodes: [comment] });
-  });
 });
 
 describe("fetchDiscussionCategories", () => {
