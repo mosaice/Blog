@@ -66,19 +66,19 @@ if (source === "discussions") {
     data-url={url}
     data-lang={language}
   >
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <h2 class="text-lg font-semibold tracking-tight">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+      <h2 class="text-base font-semibold tracking-tight">
         Comments
         <span
           data-comments-count
-          class="ml-1.5 text-sm font-normal text-muted tabular-nums"
+          class="ml-1.5 text-sm font-normal text-faint tabular-nums"
         />
       </h2>
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex items-center gap-5 text-sm">
         <button
           type="button"
           data-comments-load
-          class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-rule bg-page px-3 py-1.5 text-sm font-medium text-fg transition-colors hover:bg-surface disabled:cursor-wait disabled:opacity-60"
+          class="pen-link cursor-pointer text-fg disabled:cursor-wait disabled:opacity-50"
         >
           Load comments
         </button>
@@ -86,170 +86,50 @@ if (source === "discussions") {
           href={newCommentUrl}
           target="_blank"
           rel="noopener noreferrer"
-          class="inline-flex items-center gap-1.5 rounded-md border border-rule bg-surface px-3 py-1.5 text-sm font-medium text-fg transition-colors hover:border-muted"
+          class="pen-link text-muted hover:text-fg"
         >
-          Comment on GitHub
+          Comment on GitHub ↗
         </a>
       </div>
     </div>
-    <p data-comments-status aria-live="polite" class="mt-4 text-sm text-muted">
-      Click "Load comments" to view GitHub Issue #{number} discussion.
-    </p>
-    <ol data-comments-list class="mt-6 hidden space-y-6" />
-    <div data-comments-more-wrap class="mt-6 hidden">
+    <div
+      data-comments-loading
+      hidden
+      style="display: none"
+      aria-hidden="true"
+      class="mt-3 h-0.5 overflow-hidden"
+    >
+      <div class="h-full w-2/5 animate-sweep bg-fg motion-reduce:w-full motion-reduce:animate-none" />
+    </div>
+    <p
+      data-comments-status
+      hidden
+      style="display: none"
+      aria-live="polite"
+      class="mt-4 text-sm text-faint"
+    />
+    <ol
+      data-comments-list
+      hidden
+      style="display: none"
+      class="mt-5 divide-y divide-rule border-t border-rule"
+    />
+    <div data-comments-more-wrap hidden style="display: none" class="mt-4">
       <button
         type="button"
         data-comments-more
-        class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-rule bg-page px-3 py-1.5 text-sm font-medium text-fg transition-colors hover:bg-surface disabled:cursor-wait disabled:opacity-60"
+        class="pen-link cursor-pointer text-sm text-fg disabled:cursor-wait disabled:opacity-50"
       >
-        Load more comments
+        Load more
       </button>
     </div>
     <script>
-      import {
-        hasNextPage,
-        renderCommentItem,
-        type IssueComment,
-      } from "../lib/comment-dom";
-
-      const PER_PAGE = 30;
+      import { mountIssueComments } from "../lib/comment-dom";
 
       for (const section of document.querySelectorAll<HTMLElement>(
         "[data-issue-comments]",
       )) {
-        const repo = section.dataset.repo ?? "";
-        const repoOwner = section.dataset.owner ?? "";
-        const number = section.dataset.number ?? "";
-        const issueUrl = section.dataset.url ?? "";
-        const language = section.dataset.lang ?? "en";
-
-        const countEl = section.querySelector<HTMLElement>(
-          "[data-comments-count]",
-        );
-        const loadBtn = section.querySelector<HTMLButtonElement>(
-          "[data-comments-load]",
-        );
-        const statusEl = section.querySelector<HTMLElement>(
-          "[data-comments-status]",
-        );
-        const listEl = section.querySelector<HTMLOListElement>(
-          "[data-comments-list]",
-        );
-        const moreWrap = section.querySelector<HTMLElement>(
-          "[data-comments-more-wrap]",
-        );
-        const moreBtn = section.querySelector<HTMLButtonElement>(
-          "[data-comments-more]",
-        );
-
-        if (!loadBtn || !statusEl || !listEl || !moreWrap || !moreBtn) {
-          continue;
-        }
-
-        let nextPage = 1;
-        let loadedCount = 0;
-        let loading = false;
-
-        const showErrorWithLink = (message: string) => {
-          statusEl.textContent = message;
-          if (issueUrl) {
-            statusEl.appendChild(document.createTextNode(" "));
-            const link = document.createElement("a");
-            link.href = issueUrl;
-            link.target = "_blank";
-            link.rel = "noopener noreferrer";
-            link.className = "pen-link";
-            link.textContent = `View Issue #${number} on GitHub`;
-            statusEl.appendChild(link);
-          }
-          statusEl.classList.remove("hidden");
-        };
-
-        const loadComments = async (isInitial: boolean) => {
-          if (loading) {
-            return;
-          }
-          loading = true;
-          const activeBtn = isInitial ? loadBtn : moreBtn;
-          activeBtn.disabled = true;
-          activeBtn.textContent = "Loading...";
-          if (isInitial) {
-            statusEl.textContent = "Loading comments from GitHub...";
-            statusEl.classList.remove("hidden");
-          }
-
-          try {
-            const endpoint = `https://api.github.com/repos/${repo}/issues/${number}/comments?per_page=${PER_PAGE}&page=${nextPage}`;
-            const response = await fetch(endpoint, {
-              headers: { Accept: "application/vnd.github.html+json" },
-            });
-            if (response.status === 403 || response.status === 429) {
-              activeBtn.disabled = false;
-              activeBtn.textContent = "Retry";
-              showErrorWithLink(
-                "GitHub API rate limit reached for this network.",
-              );
-              return;
-            }
-            if (!response.ok) {
-              activeBtn.disabled = false;
-              activeBtn.textContent = "Retry";
-              showErrorWithLink(
-                `Failed to load comments (HTTP ${response.status}).`,
-              );
-              return;
-            }
-
-            const comments = (await response.json()) as IssueComment[];
-            const hasMore = hasNextPage(response.headers.get("link"));
-            for (const comment of comments) {
-              listEl.appendChild(
-                renderCommentItem(comment, { repoOwner, language }, document),
-              );
-            }
-            loadedCount += comments.length;
-            nextPage += 1;
-
-            if (countEl) {
-              countEl.textContent = hasMore
-                ? `${loadedCount}+`
-                : String(loadedCount);
-            }
-            if (isInitial) {
-              loadBtn.classList.add("hidden");
-            }
-
-            if (loadedCount === 0) {
-              statusEl.textContent = `No comments yet. Reply directly on GitHub Issue #${number}.`;
-              statusEl.classList.remove("hidden");
-              listEl.classList.add("hidden");
-            } else {
-              statusEl.classList.add("hidden");
-              listEl.classList.remove("hidden");
-            }
-
-            if (hasMore) {
-              moreWrap.classList.remove("hidden");
-              moreBtn.disabled = false;
-              moreBtn.textContent = "Load more comments";
-            } else {
-              moreWrap.classList.add("hidden");
-            }
-          } catch {
-            activeBtn.disabled = false;
-            activeBtn.textContent = "Retry";
-            showErrorWithLink("Network error while loading comments.");
-          } finally {
-            loading = false;
-          }
-        };
-
-        loadBtn.addEventListener("click", () => {
-          void loadComments(true);
-        });
-        moreBtn.addEventListener("click", () => {
-          void loadComments(false);
-        });
+        mountIssueComments(section);
       }
     </script>
   </section>

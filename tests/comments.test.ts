@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   hasNextPage,
+  mountIssueComments,
   renderCommentItem,
   safeHttpUrl,
   sanitizeHtmlToFragment,
@@ -120,5 +121,162 @@ describe("renderCommentItem", () => {
     expect(li.textContent).toContain("ghost");
     expect(li.textContent).not.toContain("Author");
     expect(li.textContent).toContain("Plain text comment");
+  });
+});
+
+describe("mountIssueComments", () => {
+  const createSection = (): HTMLElement => {
+    const section = document.createElement("section");
+    section.dataset.repo = "mosaice/Blog";
+    section.dataset.owner = "mosaice";
+    section.dataset.number = "83";
+    section.dataset.url = "https://github.com/mosaice/Blog/issues/83";
+    section.dataset.lang = "zh-CN";
+
+    const count = document.createElement("span");
+    count.dataset.commentsCount = "";
+
+    const loadBtn = document.createElement("button");
+    loadBtn.type = "button";
+    loadBtn.dataset.commentsLoad = "";
+    loadBtn.textContent = "Load comments";
+
+    const loadingBar = document.createElement("div");
+    loadingBar.dataset.commentsLoading = "";
+    loadingBar.hidden = true;
+    loadingBar.style.display = "none";
+
+    const status = document.createElement("p");
+    status.dataset.commentsStatus = "";
+    status.hidden = true;
+    status.style.display = "none";
+
+    const list = document.createElement("ol");
+    list.dataset.commentsList = "";
+    list.hidden = true;
+    list.style.display = "none";
+
+    const moreWrap = document.createElement("div");
+    moreWrap.dataset.commentsMoreWrap = "";
+    moreWrap.hidden = true;
+    moreWrap.style.display = "none";
+
+    const moreBtn = document.createElement("button");
+    moreBtn.type = "button";
+    moreBtn.dataset.commentsMore = "";
+    moreWrap.appendChild(moreBtn);
+
+    section.append(count, loadBtn, loadingBar, status, list, moreWrap);
+    return section;
+  };
+
+  const flush = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+
+  it("does not fetch until clicked and handles empty comment list", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response(JSON.stringify([]), { status: 200 }));
+    const section = createSection();
+    mountIssueComments(section, fetchMock);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const loadBtn = section.querySelector<HTMLButtonElement>(
+      "[data-comments-load]",
+    )!;
+    loadBtn.click();
+    await flush();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(loadBtn.hidden).toBe(true);
+    expect(loadBtn.style.display).toBe("none");
+    expect(
+      section.querySelector<HTMLElement>("[data-comments-loading]")!.hidden,
+    ).toBe(true);
+    expect(
+      section.querySelector<HTMLElement>("[data-comments-count]")!.textContent,
+    ).toBe("0");
+    expect(
+      section.querySelector<HTMLElement>("[data-comments-status]")!.textContent,
+    ).toBe("No comments yet.");
+  });
+
+  it("renders comments, hides load button, and updates count", async () => {
+    const comment: IssueComment = {
+      id: 1,
+      html_url: "https://github.com/mosaice/Blog/issues/83#issuecomment-1",
+      created_at: "2026-12-19T00:00:00Z",
+      body_html: "<p>Hello world</p>",
+      user: {
+        login: "mosaice",
+        avatar_url: "https://avatars.githubusercontent.com/u/16646893?v=4",
+        html_url: "https://github.com/mosaice",
+      },
+    };
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify([comment]), {
+        status: 200,
+        headers: {
+          link: '<https://api.github.com/repos/mosaice/Blog/issues/83/comments?page=2>; rel="next"',
+        },
+      }),
+    );
+    const section = createSection();
+    mountIssueComments(section, fetchMock);
+
+    const loadBtn = section.querySelector<HTMLButtonElement>(
+      "[data-comments-load]",
+    )!;
+    loadBtn.click();
+    await flush();
+
+    expect(loadBtn.hidden).toBe(true);
+    expect(loadBtn.style.display).toBe("none");
+    expect(
+      section.querySelector<HTMLElement>("[data-comments-loading]")!.hidden,
+    ).toBe(true);
+    expect(
+      section.querySelector<HTMLElement>("[data-comments-status]")!.hidden,
+    ).toBe(true);
+    const list = section.querySelector<HTMLElement>("[data-comments-list]")!;
+    expect(list.hidden).toBe(false);
+    expect(list.querySelectorAll("li")).toHaveLength(1);
+    expect(
+      section.querySelector<HTMLElement>("[data-comments-count]")!.textContent,
+    ).toBe("1+");
+    expect(
+      section.querySelector<HTMLElement>("[data-comments-more-wrap]")!.hidden,
+    ).toBe(false);
+  });
+
+  it("shows rate limit message with issue link and retry button on 403", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response("rate limited", { status: 403 }));
+    const section = createSection();
+    mountIssueComments(section, fetchMock);
+
+    const loadBtn = section.querySelector<HTMLButtonElement>(
+      "[data-comments-load]",
+    )!;
+    loadBtn.click();
+    await flush();
+
+    expect(
+      section.querySelector<HTMLElement>("[data-comments-loading]")!.hidden,
+    ).toBe(true);
+    expect(loadBtn.hidden).toBe(false);
+    expect(loadBtn.disabled).toBe(false);
+    expect(loadBtn.textContent).toBe("Retry");
+    const status = section.querySelector<HTMLElement>(
+      "[data-comments-status]",
+    )!;
+    expect(status.hidden).toBe(false);
+    expect(status.textContent).toContain("rate limit");
+    expect(status.querySelector("a")?.getAttribute("href")).toBe(
+      "https://github.com/mosaice/Blog/issues/83",
+    );
   });
 });

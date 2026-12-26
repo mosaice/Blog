@@ -11,6 +11,8 @@ export type IssueComment = {
   } | null;
 };
 
+const PER_PAGE = 30;
+
 const ALLOWED_TAGS = new Set([
   "p",
   "br",
@@ -173,17 +175,22 @@ export const renderCommentItem = (
   doc: Document,
 ): HTMLLIElement => {
   const li = doc.createElement("li");
+  li.className = "py-6 first:pt-5";
+
   const article = doc.createElement("article");
-  article.className = "rounded-lg border border-rule bg-surface/40 p-4 sm:p-5";
 
   const header = doc.createElement("header");
-  header.className = "flex flex-wrap items-center gap-2 text-sm text-muted";
+  header.className =
+    "flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm";
+
+  const authorGroup = doc.createElement("div");
+  authorGroup.className = "flex items-center gap-2";
 
   if (comment.user) {
     const profileUrl = safeHttpUrl(comment.user.html_url, false);
     const authorContainer = doc.createElement(profileUrl ? "a" : "span");
     authorContainer.className =
-      "inline-flex items-center gap-2 font-medium text-fg";
+      "inline-flex items-center gap-2 font-semibold text-fg";
     if (profileUrl) {
       authorContainer.setAttribute("href", profileUrl);
       authorContainer.setAttribute("target", "_blank");
@@ -196,36 +203,32 @@ export const renderCommentItem = (
       const avatar = doc.createElement("img");
       avatar.setAttribute("src", avatarSrc);
       avatar.setAttribute("alt", "");
-      avatar.setAttribute("width", "24");
-      avatar.setAttribute("height", "24");
+      avatar.setAttribute("width", "20");
+      avatar.setAttribute("height", "20");
       avatar.setAttribute("loading", "lazy");
-      avatar.className = "h-6 w-6 rounded-full border border-rule";
+      avatar.className = "size-5 rounded-full";
       authorContainer.appendChild(avatar);
     }
 
     const login = doc.createElement("span");
     login.textContent = comment.user.login;
     authorContainer.appendChild(login);
-    header.appendChild(authorContainer);
+    authorGroup.appendChild(authorContainer);
 
     if (comment.user.login.toLowerCase() === options.repoOwner.toLowerCase()) {
       const badge = doc.createElement("span");
-      badge.className =
-        "rounded border border-rule px-1.5 py-0.5 text-xs text-muted";
+      badge.className = "marker-stroke px-1 text-xs font-medium text-on-marker";
       badge.textContent = "Author";
-      header.appendChild(badge);
+      authorGroup.appendChild(badge);
     }
   } else {
     const ghost = doc.createElement("span");
     ghost.className = "font-medium text-faint";
     ghost.textContent = "ghost";
-    header.appendChild(ghost);
+    authorGroup.appendChild(ghost);
   }
 
-  const sep = doc.createElement("span");
-  sep.setAttribute("aria-hidden", "true");
-  sep.textContent = "·";
-  header.appendChild(sep);
+  header.appendChild(authorGroup);
 
   const commentUrl = safeHttpUrl(comment.html_url, false);
   const time = doc.createElement("time");
@@ -236,10 +239,11 @@ export const renderCommentItem = (
     timeLink.setAttribute("href", commentUrl);
     timeLink.setAttribute("target", "_blank");
     timeLink.setAttribute("rel", "noopener noreferrer");
-    timeLink.className = "hover:text-fg hover:underline";
+    timeLink.className = "text-xs text-faint tabular-nums hover:text-fg";
     timeLink.appendChild(time);
     header.appendChild(timeLink);
   } else {
+    time.className = "text-xs text-faint tabular-nums";
     header.appendChild(time);
   }
 
@@ -257,4 +261,145 @@ export const renderCommentItem = (
   article.append(header, body);
   li.appendChild(article);
   return li;
+};
+
+const setHidden = (el: HTMLElement | null, hidden: boolean): void => {
+  if (!el) {
+    return;
+  }
+  el.hidden = hidden;
+  el.style.display = hidden ? "none" : "";
+};
+
+export const mountIssueComments = (
+  section: HTMLElement,
+  fetchFn: typeof fetch = fetch,
+): void => {
+  const doc = section.ownerDocument;
+  const repo = section.dataset.repo ?? "";
+  const repoOwner = section.dataset.owner ?? "";
+  const number = section.dataset.number ?? "";
+  const issueUrl = section.dataset.url ?? "";
+  const language = section.dataset.lang ?? "en";
+
+  const countEl = section.querySelector<HTMLElement>("[data-comments-count]");
+  const loadBtn = section.querySelector<HTMLButtonElement>(
+    "[data-comments-load]",
+  );
+  const loadingBar = section.querySelector<HTMLElement>(
+    "[data-comments-loading]",
+  );
+  const statusEl = section.querySelector<HTMLElement>("[data-comments-status]");
+  const listEl = section.querySelector<HTMLOListElement>(
+    "[data-comments-list]",
+  );
+  const moreWrap = section.querySelector<HTMLElement>(
+    "[data-comments-more-wrap]",
+  );
+  const moreBtn = section.querySelector<HTMLButtonElement>(
+    "[data-comments-more]",
+  );
+
+  if (!loadBtn || !statusEl || !listEl || !moreWrap || !moreBtn) {
+    return;
+  }
+
+  let nextPage = 1;
+  let loadedCount = 0;
+  let loading = false;
+
+  const showErrorWithLink = (message: string): void => {
+    statusEl.textContent = message;
+    if (issueUrl) {
+      statusEl.appendChild(doc.createTextNode(" "));
+      const link = doc.createElement("a");
+      link.href = issueUrl;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.className = "pen-link text-fg";
+      link.textContent = `View Issue #${number} on GitHub`;
+      statusEl.appendChild(link);
+    }
+    setHidden(statusEl, false);
+  };
+
+  const loadComments = async (isInitial: boolean): Promise<void> => {
+    if (loading) {
+      return;
+    }
+    loading = true;
+    const activeBtn = isInitial ? loadBtn : moreBtn;
+    activeBtn.disabled = true;
+    setHidden(loadingBar, false);
+    if (isInitial) {
+      setHidden(statusEl, true);
+    }
+
+    try {
+      const endpoint = `https://api.github.com/repos/${repo}/issues/${number}/comments?per_page=${PER_PAGE}&page=${nextPage}`;
+      const response = await fetchFn(endpoint, {
+        headers: { Accept: "application/vnd.github.html+json" },
+      });
+      if (response.status === 403 || response.status === 429) {
+        activeBtn.disabled = false;
+        activeBtn.textContent = "Retry";
+        showErrorWithLink("GitHub API rate limit reached for this network.");
+        return;
+      }
+      if (!response.ok) {
+        activeBtn.disabled = false;
+        activeBtn.textContent = "Retry";
+        showErrorWithLink(`Failed to load comments (HTTP ${response.status}).`);
+        return;
+      }
+
+      const comments = (await response.json()) as IssueComment[];
+      const hasMore = hasNextPage(response.headers.get("link"));
+      for (const comment of comments) {
+        listEl.appendChild(
+          renderCommentItem(comment, { repoOwner, language }, doc),
+        );
+      }
+      loadedCount += comments.length;
+      nextPage += 1;
+
+      if (countEl) {
+        countEl.textContent = hasMore ? `${loadedCount}+` : String(loadedCount);
+      }
+      if (isInitial) {
+        setHidden(loadBtn, true);
+      }
+
+      if (loadedCount === 0) {
+        statusEl.textContent = "No comments yet.";
+        setHidden(statusEl, false);
+        setHidden(listEl, true);
+      } else {
+        setHidden(statusEl, true);
+        setHidden(listEl, false);
+      }
+
+      if (hasMore) {
+        setHidden(moreWrap, false);
+        moreBtn.disabled = false;
+        moreBtn.textContent = "Load more";
+      } else {
+        setHidden(moreWrap, true);
+      }
+    } catch {
+      activeBtn.disabled = false;
+      activeBtn.textContent = "Retry";
+      showErrorWithLink("Network error while loading comments.");
+    } finally {
+      setHidden(loadingBar, true);
+      loading = false;
+    }
+  };
+
+  loadBtn.addEventListener("click", () => {
+    void loadComments(true);
+  });
+  moreBtn.addEventListener("click", () => {
+    void loadComments(false);
+  });
 };
