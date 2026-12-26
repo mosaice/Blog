@@ -6,13 +6,32 @@ on:
   push:
     branches: [main, repozine]
   issues:
-    types: [opened, edited, deleted, closed, reopened, labeled, unlabeled, transferred, pinned, unpinned]
-  # comment counts are rendered at build time, so new/removed comments must
-  # trigger a rebuild; pull-request comments are filtered out in the job below
-  issue_comment:
-    types: [created, deleted]
+    types:
+      [
+        opened,
+        edited,
+        deleted,
+        closed,
+        reopened,
+        labeled,
+        unlabeled,
+        transferred,
+        pinned,
+        unpinned,
+      ]
   discussion:
-    types: [created, edited, deleted, transferred, category_changed, labeled, unlabeled, pinned, unpinned]
+    types:
+      [
+        created,
+        edited,
+        deleted,
+        transferred,
+        category_changed,
+        labeled,
+        unlabeled,
+        pinned,
+        unpinned,
+      ]
   discussion_comment:
     types: [created, deleted]
   # a renamed label moves its tag page, and a recolored or deleted one changes every post it's on
@@ -34,7 +53,7 @@ jobs:
     # editing or deleting a label already takes write access
     if: >-
       contains(fromJSON('["push","workflow_dispatch","label"]'), github.event_name) ||
-      (contains(fromJSON('["issues","issue_comment"]'), github.event_name) &&
+      (github.event_name == 'issues' &&
       !github.event.issue.pull_request &&
       github.event.issue.user.login == github.repository_owner) ||
       (contains(fromJSON('["discussion","discussion_comment"]'), github.event_name) &&
