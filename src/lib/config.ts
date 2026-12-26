@@ -9,6 +9,8 @@ export type SiteConfig = {
   // published, and in issues mode
   discussionCategories: string[];
   googleAnalyticsId: string;
+  // optional giscus settings to use GitHub Discussions for comments while keeping posts in issues
+  giscus?: { repoId: string; category: string; categoryId: string };
   // an optional "Made by <name>" line in the footer, for a site that credits who runs it; unset on a fresh template
   credit?: { name: string; url: string };
   // BCP 47 tag for <html lang>, dates, the giscus interface and the web font's Hangul faces (ko); one with a region (ko-KR) also sets og:locale
@@ -54,6 +56,7 @@ export const parseSiteConfig = (
     source,
     discussionCategory,
     googleAnalyticsId = "",
+    giscus,
     credit,
     language = "en",
   } = config;
@@ -85,6 +88,20 @@ export const parseSiteConfig = (
     throw new Error(`config.json: "googleAnalyticsId" must be a string`);
   }
   if (
+    giscus !== undefined &&
+    !(
+      typeof giscus === "object" &&
+      giscus !== null &&
+      isNonEmptyString((giscus as Record<string, unknown>).repoId) &&
+      isNonEmptyString((giscus as Record<string, unknown>).category) &&
+      isNonEmptyString((giscus as Record<string, unknown>).categoryId)
+    )
+  ) {
+    throw new Error(
+      `config.json: "giscus" must be an object with non-empty "repoId", "category", and "categoryId", got ${JSON.stringify(giscus)}`,
+    );
+  }
+  if (
     credit !== undefined &&
     !(
       typeof credit === "object" &&
@@ -114,6 +131,13 @@ export const parseSiteConfig = (
     source,
     discussionCategories,
     googleAnalyticsId,
+    ...(giscus && {
+      giscus: giscus as {
+        repoId: string;
+        category: string;
+        categoryId: string;
+      },
+    }),
     ...(credit && { credit: credit as { name: string; url: string } }),
     language,
   };

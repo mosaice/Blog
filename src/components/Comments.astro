@@ -10,7 +10,7 @@ interface Props {
 }
 
 const { number, category } = Astro.props;
-const { repoOwner, repoName, source, language } = siteConfig;
+const { repoOwner, repoName, source, language, giscus } = siteConfig;
 const repo = `${repoOwner}/${repoName}`;
 
 // what the script below needs to load a widget and set its theme: utterances in issues mode, giscus in discussions mode
@@ -25,7 +25,7 @@ interface Widget {
 }
 
 let widget: Widget;
-if (source === "issues") {
+if (source === "issues" && giscus === undefined) {
   widget = {
     src: "https://utteranc.es/client.js",
     origin: "https://utteranc.es",
@@ -33,6 +33,27 @@ if (source === "issues") {
     light: "github-light",
     dark: "github-dark",
     attributes: { repo, "issue-number": String(number) },
+  };
+} else if (source === "issues" && giscus !== undefined) {
+  widget = {
+    src: "https://giscus.app/client.js",
+    origin: "https://giscus.app",
+    themeAttribute: "data-theme",
+    light: "light",
+    dark: "dark",
+    attributes: {
+      "data-repo": repo,
+      "data-repo-id": giscus.repoId,
+      "data-category": giscus.category,
+      "data-category-id": giscus.categoryId,
+      "data-mapping": "specific",
+      "data-term": `posts/${number}`,
+      "data-strict": "1",
+      "data-reactions-enabled": "1",
+      "data-emit-metadata": "0",
+      "data-input-position": "bottom",
+      "data-lang": giscusLangFor(language),
+    },
   };
 } else {
   const { repoId } = await getSite();

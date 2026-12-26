@@ -4,5 +4,10 @@
   "repoName": "Blog",
   "source": "issues",
   "googleAnalyticsId": "",
-  "language": "zh-CN"
+  "language": "zh-CN",
+  "giscus": {
+    "repoId": "MDEwOlJlcG9zaXRvcnkxMzMyMDg1MjM=",
+    "category": "Announcements",
+    "categoryId": "DIC_kwDOB_CZy84DOZrv"
+  }
 }
